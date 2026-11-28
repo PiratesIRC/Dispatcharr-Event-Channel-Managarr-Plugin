@@ -7,6 +7,19 @@ they are the authoritative record; this page is an index.
 Versions are calendar-based: `Major.YY.DDDHHMM`, where `DDD` is the day of the year
 and `HHMM` the UTC time of the version bump. A higher version is always later.
 
+## 1.26.3321940 (2026-11-28)
+
+### Fixed
+
+- **Channels whose group was changed by an override are now scanned in that group.** Dispatcharr shows a channel in the group set on its override, but the plugin read the group the channel is stored in. Auto-synced channels shown in a configured group, such as US: PPV, were never scanned. The scan, Remove EPG from Hidden, Stream Name Groups, Default Event Day by Group, Per-Group EPG Sources, Validate Configuration and the CSV group column now use the group Dispatcharr shows. A channel that an override moves out of a configured group leaves the scan.
+- **`[ShortDescription]` measures only the text after the first colon, pipe or dash.** It measured every separator in the name, so "LIVE EVENT 05 - 1pm Cage Warriors 214: Unplugged" was hidden on event day because "Unplugged" is short.
+- **UFC channel names with a `start:` time stamp are hidden at the right time.** The hide rules read the stamp as Dispatcharr's local time, which kept a UFC channel visible about seven hours past its end. They now read it at UTC+1, the same zone the guide uses.
+
+### Added
+
+- **UFC names with a start stamp get a guide.** Names such as "UFC 02: ... start:2026-10-04 01:00:00" move to a new dummy source, ECM UFC Dummy, which reads the stamp at UTC+1 and shows the event title. The UTC+1 zone was worked out from published broadcast times, not stated by the provider.
+- **"Boxing N" is read as a slot label.** A name such as "Boxing 1 | BKb 61 7PM" now gets an event at 7 PM Eastern in the guide instead of the fallback block.
+
 ## 1.26.3302104 (2026-11-26)
 
 This release answers the Plugin Hub storage audit, issue #619.
