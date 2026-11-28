@@ -762,8 +762,14 @@ class Plugin:
         database error the lists are empty and the saved values still show."""
         try:
             profiles = list(ChannelProfile.objects.values_list("name", flat=True))
+            # Override groups count too: the channel list shows them (an edit to an
+            # auto-synced channel is stored as an override).
             groups = list(Channel.objects.exclude(channel_group__isnull=True)
                           .values_list("channel_group__name", flat=True).distinct())
+            override_groups = Channel.objects.exclude(
+                override__channel_group__isnull=True
+            ).values_list("override__channel_group__name", flat=True).distinct()
+            groups += [g for g in override_groups if g not in groups]
             return profiles, groups
         except Exception as exc:
             LOGGER.warning(f"{LOG_PREFIX} Could not read profiles and groups for the settings lists: {exc}")
@@ -1107,12 +1113,12 @@ class Plugin:
                     # Group names (casefolded) that actually have >=1 channel in the
                     # configured profile(s).
                     in_profile = {
-                        (m.channel.channel_group.name or "").casefold()
+                        (self._channel_group_name_for(m.channel) or "").casefold()
                         for m in ChannelProfileMembership.objects.filter(
                             channel_profile_id__in=profile_ids
-                        ).select_related('channel', 'channel__channel_group')
-                        if m.channel.channel_group
-                    }
+                        ).select_related('channel', 'channel__channel_group',
+                                         'channel__override__channel_group')
+                    } - {""}
 
                     # Distinguish a genuine typo (group absent from Dispatcharr) from a
                     # real group that simply has no channels in this profile (bug-048).
@@ -1287,13 +1293,15 @@ class Plugin:
                               for g in channel_groups_str.split(',') if g.strip()}
                 kept_seen = set()
                 kept_rows = []
-                for cid, group_name, source_name in ChannelProfileMembership.objects.filter(
+                for cid, raw_group_name, override_group_name, source_name in ChannelProfileMembership.objects.filter(
                         channel_profile_id__in=kept_profile_ids, enabled=True,
                         channel__epg_data__isnull=False
                 ).exclude(
                         channel__epg_data__epg_source__source_type="dummy"
                 ).values_list("channel_id", "channel__channel_group__name",
+                              "channel__override__channel_group__name",
                               "channel__epg_data__epg_source__name"):
+                    group_name = ecm_parsing.effective_group_name(raw_group_name, override_group_name)
                     if cid in kept_seen:
                         continue
                     if kept_scope and (group_name or "").casefold() not in kept_scope:
@@ -1880,7 +1888,7 @@ class Plugin:
             if extracted_day is None:
                 default_days, _problems = ecm_parsing.parse_group_default_days(
                     settings.get("group_default_event_day"))
-                group = getattr(getattr(channel, "channel_group", None), "name", None)
+                group = self._channel_group_name_for(channel)
                 if group and default_days:
                     default_day = default_days.get(str(group).strip().casefold())
                 if default_day is None:
@@ -2173,7 +2181,7 @@ class Plugin:
             else:
                 default_days, _problems = ecm_parsing.parse_group_default_days(
                     settings.get("group_default_event_day"))
-                group = getattr(getattr(channel, "channel_group", None), "name", None)
+                group = self._channel_group_name_for(channel)
                 default_day = (default_days.get(str(group).strip().casefold())
                                if group and default_days else None)
                 if default_day is not None:
@@ -2276,7 +2284,7 @@ class Plugin:
                 # Saturday and hidden on the Sunday it was played (2026-11-22).
                 default_days, _problems = ecm_parsing.parse_group_default_days(
                     settings.get("group_default_event_day"))
-                group = getattr(getattr(channel, "channel_group", None), "name", None)
+                group = self._channel_group_name_for(channel)
                 default_day = (default_days.get(str(group).strip().casefold())
                                if group and default_days else None)
                 if default_day is not None:
@@ -2376,10 +2384,9 @@ class Plugin:
         try:
             # A group listed in Stream Name Groups reads the stream name whatever the
             # global setting says; the decision is ecm_profiles.name_source_for_group.
-            group = getattr(channel, "channel_group", None)
             name_source = ecm_profiles.name_source_for_group(
                 settings.get("name_source", "Channel_Name"),
-                getattr(group, "name", None),
+                self._channel_group_name_for(channel),
                 ecm_profiles.stream_name_group_keys(settings.get("stream_name_groups")))
             effective_name = channel.name or ""
 
@@ -3341,7 +3348,8 @@ class Plugin:
 
         candidates = list(
             Channel.objects.filter(id__in=enabled_channel_ids)
-            .select_related("channel_group", "epg_data", "epg_data__epg_source"))
+            .select_related("channel_group", "epg_data", "epg_data__epg_source",
+                            "override__channel_group"))
         if not candidates:
             return []
 
@@ -3360,8 +3368,7 @@ class Plugin:
             bindings.append(ecm_profiles.ChannelBinding(
                 id=channel.id,
                 name=channel.name,
-                group_name=(channel.channel_group.name
-                            if channel.channel_group else None),
+                group_name=self._channel_group_name_for(channel),
                 source_name=source_name,
                 source_is_plugin_created=bool(
                     source_name and source_name in created_record)))
@@ -4132,6 +4139,25 @@ class Plugin:
             override_number = None
         return ecm_parsing.effective_channel_number(raw_number, override_number)
 
+    @staticmethod
+    def _channel_group_name_for(channel):
+        """Return the channel group name the operator sees, or None.
+
+        Dispatcharr's channel list shows ChannelOverride.channel_group when it is set
+        (an edit to an auto-synced channel is stored there). A channel with no
+        override row raises RelatedObjectDoesNotExist, an AttributeError, so getattr
+        with a default covers it. Any other fault falls back to the stored group.
+        """
+        raw_group = getattr(channel, "channel_group", None)
+        raw_name = getattr(raw_group, "name", None)
+        try:
+            override = getattr(channel, "override", None)
+            override_group = getattr(override, "channel_group", None)
+            override_name = getattr(override_group, "name", None)
+        except Exception:
+            override_name = None
+        return ecm_parsing.effective_group_name(raw_name, override_name)
+
     def _get_channel_visibility(self, channel_id, profile_ids, logger):
         """Get current visibility status for a channel in profiles - returns True if enabled in ANY profile,
         False if it is enabled in none, and None when the read raised (unknown, and falsy)."""
@@ -4229,16 +4255,17 @@ class Plugin:
         return None
 
     @staticmethod
-    def _group_name_q(field, group_names):
-        """Build a case-insensitive OR filter matching `field` against any name in
-        `group_names`. Django has no `__in` + `iexact` combo, so this ORs per-name
-        `__iexact` lookups. Mirrors the profile lookup (name__iexact) so configured
-        channel-group names match regardless of case (bug-049) — provider group names
-        carry exotic unicode/casing that is trivial to mistype."""
+    def _group_name_q(prefix, group_names):
+        """Build a case-insensitive OR filter matching a channel's EFFECTIVE group
+        (the override group when set, else the stored one) against any name in
+        `group_names`. `prefix` is "" on a Channel query and "channel__" on a
+        membership query. Django has no `__in` + `iexact` combo, so this ORs per-name
+        `__iexact` lookups (bug-049: provider group names carry exotic unicode and
+        casing). The lookups are ecm_parsing.group_filter_lookups."""
         from django.db.models import Q
         q = Q()
-        for name in group_names:
-            q |= Q(**{f"{field}__iexact": name})
+        for override_terms, raw_terms in ecm_parsing.group_filter_lookups(prefix, group_names):
+            q |= Q(**override_terms) | Q(**raw_terms)
         return q
 
     def _scan_and_update_channels(self, settings, logger, dry_run=True, is_scheduled_run=False):
@@ -4319,7 +4346,8 @@ class Plugin:
             logger.info(f"Found {len(all_channel_ids)} channels in profile(s) '{', '.join(found_profile_names)}' (including hidden channels)")
 
             # Get channels query - now includes both visible and hidden channels
-            channels_query = Channel.objects.filter(id__in=all_channel_ids).select_related('channel_group', 'epg_data', 'override')
+            channels_query = Channel.objects.filter(id__in=all_channel_ids).select_related(
+                'channel_group', 'epg_data', 'override', 'override__channel_group')
 
             # Apply group filter if specified. Group names are matched
             # case-insensitively (like profile names) so minor case differences and
@@ -4328,7 +4356,7 @@ class Plugin:
             group_names = []
             if channel_groups_str:
                 group_names = [g.strip() for g in channel_groups_str.split(',') if g.strip()]
-                channels_query = channels_query.filter(self._group_name_q("channel_group__name", group_names))
+                channels_query = channels_query.filter(self._group_name_q("", group_names))
                 logger.info(f"Filtering to groups: {', '.join(group_names)}")
 
             channels = list(channels_query)
@@ -4339,8 +4367,8 @@ class Plugin:
             # like the plugin "did nothing") (bug-049).
             unmatched_groups = []
             if group_names:
-                present = {(c.channel_group.name or "").strip().casefold()
-                           for c in channels if c.channel_group}
+                present = {(self._channel_group_name_for(c) or "").strip().casefold()
+                           for c in channels}
                 unmatched_groups = [g for g in group_names if g.casefold() not in present]
                 if unmatched_groups:
                     logger.warning(
@@ -4467,7 +4495,7 @@ class Plugin:
                         "channel_id": channel.id,
                         "channel_name": channel_name,
                         "channel_number": self._channel_number_for(channel),
-                        "channel_group": channel.channel_group.name if channel.channel_group else "No Group",
+                        "channel_group": self._channel_group_name_for(channel) or "No Group",
                         "current_visibility": "Visible" if current_visible else "Hidden",
                         "action": "Ignored",
                         "reason": "Matches ignore regex",
@@ -4492,7 +4520,7 @@ class Plugin:
                         "channel_id": channel.id,
                         "channel_name": channel_name,
                         "channel_number": self._channel_number_for(channel),
-                        "channel_group": channel.channel_group.name if channel.channel_group else "No Group",
+                        "channel_group": self._channel_group_name_for(channel) or "No Group",
                         "current_visibility": "Visible" if current_visible else "Hidden",
                         "action": "Forced Visible" if not current_visible else "Visible (Forced)",
                         "reason": "Matches force visible regex",
@@ -4540,7 +4568,7 @@ class Plugin:
                     'action_needed': action_needed,
                     'reason': reason,
                     'current_visible': current_visible,
-                    'channel_group': channel.channel_group.name if channel.channel_group else "No Group",
+                    'channel_group': self._channel_group_name_for(channel) or "No Group",
                     'has_epg': "Yes" if channel.epg_data else "No",
                     'epg_source': self._epg_source_name(channel),
                 })
@@ -5216,7 +5244,7 @@ class Plugin:
                 group_names = [g.strip() for g in channel_groups_str.split(',') if g.strip()]
                 if group_names:
                     hidden_memberships = hidden_memberships.filter(
-                        self._group_name_q("channel__channel_group__name", group_names))
+                        self._group_name_q("channel__", group_names))
                     logger.info(f"Filtering EPG removal to groups: {', '.join(group_names)}")
 
             if not hidden_memberships.exists():

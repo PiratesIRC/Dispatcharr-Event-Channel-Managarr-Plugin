@@ -329,6 +329,38 @@ def effective_channel_number(raw_number, override_number):
     return float(number)
 
 
+def effective_group_name(raw_group_name, override_group_name):
+    """Return the channel group name the operator sees, or None.
+
+    Dispatcharr's ChannelOverride can carry its own channel_group, and the channel
+    list shows that group in place of Channel.channel_group. An edit to an
+    auto-synced channel is stored there, so the scan, the per-group settings and the
+    CSV must read this value or they disagree with the UI. Measured 2026-11-27: 56
+    auto-synced channels stored in one group showed in a configured group through an
+    override and were never scanned.
+    """
+    return override_group_name if override_group_name is not None else raw_group_name
+
+
+def group_filter_lookups(prefix, group_names):
+    """Return the ORM lookups that match a channel's effective group by name.
+
+    One pair per name, in order: the first dict matches the override group, the
+    second matches the stored group when there is no override group. The caller ORs
+    every lookup. The isnull guard keeps a channel that an override moved OUT of a
+    configured group out of the scan. Matching is case-insensitive (bug-049).
+    `prefix` is "" on a Channel query and "channel__" on a membership query.
+    """
+    pairs = []
+    for name in group_names:
+        pairs.append((
+            {f"{prefix}override__channel_group__name__iexact": name},
+            {f"{prefix}override__channel_group__isnull": True,
+             f"{prefix}channel_group__name__iexact": name},
+        ))
+    return pairs
+
+
 def parse_scheduled_times(scheduled_times_str):
     """Split a comma-separated HHMM schedule into accepted times and rejected text.
 
