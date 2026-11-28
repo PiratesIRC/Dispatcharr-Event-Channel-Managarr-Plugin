@@ -7,13 +7,13 @@ they are the authoritative record; this page is an index.
 Versions are calendar-based: `Major.YY.DDDHHMM`, where `DDD` is the day of the year
 and `HHMM` the UTC time of the version bump. A higher version is always later.
 
-## 1.26.3321940 (2026-11-28)
+## 1.26.3321948 (2026-11-28)
 
 ### Fixed
 
 - **Channels whose group was changed by an override are now scanned in that group.** Dispatcharr shows a channel in the group set on its override, but the plugin read the group the channel is stored in. Auto-synced channels shown in a configured group, such as US: PPV, were never scanned. The scan, Remove EPG from Hidden, Stream Name Groups, Default Event Day by Group, Per-Group EPG Sources, Validate Configuration and the CSV group column now use the group Dispatcharr shows. A channel that an override moves out of a configured group leaves the scan.
 - **`[ShortDescription]` measures only the text after the first colon, pipe or dash.** It measured every separator in the name, so "LIVE EVENT 05 - 1pm Cage Warriors 214: Unplugged" was hidden on event day because "Unplugged" is short.
-- **UFC channel names with a `start:` time stamp are hidden at the right time.** The hide rules read the stamp as Dispatcharr's local time, which kept a UFC channel visible about seven hours past its end. They now read it at UTC+1, the same zone the guide uses.
+- **UFC channel names with a `start:` time stamp are hidden at the right time.** The hide rules read the stamp as Dispatcharr's local time, which kept a UFC channel visible about seven hours past its end. They now read it at UTC+1, the same zone the guide uses. If the timezone they compare against cannot be loaded, the log says so once per scan.
 
 ### Added
 
