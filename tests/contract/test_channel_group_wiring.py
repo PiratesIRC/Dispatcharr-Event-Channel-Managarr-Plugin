@@ -98,3 +98,16 @@ def test_helper_falls_back_to_raw_when_override_access_faults(bare_plugin):
 
 def test_helper_tolerates_a_channel_without_a_group_attribute(bare_plugin):
     assert bare_plugin._channel_group_name_for(SimpleNamespace()) is None
+
+
+def test_remove_epg_from_hidden_selects_the_override_group():
+    """It reads the group per membership through _get_effective_name (DR-012)."""
+    action = _method("remove_epg_from_hidden_action")
+    selected = []
+    for node in ast.walk(action):
+        if (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "select_related"):
+            selected.extend(
+                arg.value for arg in node.args if isinstance(arg, ast.Constant))
+    assert "channel__override__channel_group" in selected

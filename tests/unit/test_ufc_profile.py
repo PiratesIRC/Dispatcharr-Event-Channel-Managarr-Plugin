@@ -182,3 +182,32 @@ def test_the_extractor_converts_for_the_rule_that_asks(bare_plugin):
     got = bare_plugin._extract_date_from_channel_name(UFC_PRELIMS, logging.getLogger("t"),
                                                        settings, wall_tz="America/New_York")
     assert got == datetime(2025, 12, 6, 19, 55)
+
+
+def test_an_unusable_wall_zone_is_reported_to_the_caller():
+    """A bad zone must not convert silently (review finding, DR-010)."""
+    seen = []
+    when = datetime(2025, 12, 7, 4, 0)
+    got = ecm_profiles.stamp_wall_time(UFC_PRELIMS, when, "Not/AZone",
+                                       on_bad_zone=lambda zone, err: seen.append(zone))
+    assert got is when
+    assert seen == ["Not/AZone"]
+
+
+def test_a_good_zone_or_no_zone_reports_nothing():
+    seen = []
+    report = lambda zone, err: seen.append(zone)  # noqa: E731
+    ecm_profiles.stamp_wall_time(UFC_PRELIMS, datetime(2025, 12, 7, 4, 0), "America/Chicago",
+                                 on_bad_zone=report)
+    ecm_profiles.stamp_wall_time(UFC_PRELIMS, datetime(2025, 12, 7, 4, 0), "", on_bad_zone=report)
+    assert seen == []
+
+
+def test_the_hide_rules_log_a_bad_ufc_wall_zone_once(bare_plugin):
+    from unittest.mock import MagicMock
+    logger = MagicMock()
+    for _ in range(3):
+        bare_plugin._extract_date_from_channel_name(UFC_PRELIMS, logger, {}, prefer="stop",
+                                                    wall_tz="Not/AZone")
+    warnings = [c for c in logger.warning.call_args_list if "Not/AZone" in str(c)]
+    assert len(warnings) == 1

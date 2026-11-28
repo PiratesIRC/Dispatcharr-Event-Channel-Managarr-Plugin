@@ -376,7 +376,7 @@ UFC_STAMP = Profile(
 PROFILES = (DAZN_GMT, UK_LONDON, PDC_LONDON, UFC_STAMP, US_ET)
 
 
-def stamp_wall_time(channel_name, naive, wall_tz_name):
+def stamp_wall_time(channel_name, naive, wall_tz_name, on_bad_zone=None):
     """A UFC stamp read at UFC_STAMP.timezone, as a naive wall time in `wall_tz_name`. Pure.
 
     The hide rules read every extracted date as a wall-clock time in one zone
@@ -385,6 +385,10 @@ def stamp_wall_time(channel_name, naive, wall_tz_name):
     source reads it in. Names the UFC profile does not claim come back unchanged,
     as do a missing time and an unusable zone name. Never raises: it runs on the
     scan path for every channel.
+
+    An unusable zone name leaves the stamp unconverted, hours away from the right
+    wall time, so `on_bad_zone(zone_name, error)` is called when given and the
+    caller makes it loud. A missing zone name is not reported.
     """
     if naive is None or not wall_tz_name:
         return naive
@@ -395,7 +399,12 @@ def stamp_wall_time(channel_name, naive, wall_tz_name):
         from zoneinfo import ZoneInfo
         aware = naive.replace(tzinfo=ZoneInfo(UFC_STAMP.timezone))
         return aware.astimezone(ZoneInfo(str(wall_tz_name))).replace(tzinfo=None)
-    except Exception:
+    except Exception as exc:
+        if on_bad_zone is not None:
+            try:
+                on_bad_zone(str(wall_tz_name), exc)
+            except Exception:
+                pass
         return naive
 
 

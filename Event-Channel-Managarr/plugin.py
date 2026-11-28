@@ -1729,8 +1729,18 @@ class Plugin:
         extracted = ecm_parsing.extract_date_from_channel_name(
             channel_name, date_format=date_format, prefer=prefer, logger=logger
         )
+        def _report_bad_zone(zone, error):
+            if logger is not None:
+                self._warn_undated_once(
+                    logger, f"ufc_wall_tz:{zone}",
+                    f"UFC start and stop stamps could not be converted to timezone "
+                    f"'{zone}' ({error}), so they are read unconverted and the hide rules "
+                    f"may judge UFC channels hours early or late. Check the timezone "
+                    f"setting.")
+
         return ecm_profiles.stamp_wall_time(
-            channel_name, extracted, wall_tz or self._get_system_timezone(settings))
+            channel_name, extracted, wall_tz or self._get_system_timezone(settings),
+            on_bad_zone=_report_bad_zone)
 
 
     def _warn_undated_once(self, logger, key, message):
@@ -5236,7 +5246,8 @@ class Plugin:
             hidden_memberships = ChannelProfileMembership.objects.filter(
                 channel_profile_id__in=profile_ids,
                 enabled=False
-            ).select_related('channel')
+            ).select_related('channel', 'channel__channel_group',
+                             'channel__override__channel_group')
 
             # Apply group filter if specified
             channel_groups_str = settings.get("channel_groups", "").strip()
