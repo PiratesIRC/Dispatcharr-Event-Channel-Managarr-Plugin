@@ -113,6 +113,38 @@ def test_the_superseded_time_pattern_is_still_listed_as_a_stock_default():
     )
 
 
+@pytest.mark.parametrize("name", [
+    # The two names that stopped the whole XMLTV export on 2026-12-12.
+    "BOXING 01 : Tyson fury vs Anthony joshua FHD 20:00pm",
+    "BOXING 02 : Tyson fury vs Anthony joshua FHD Backup 20:00pm",
+    "LIVE EVENT 02 - 13pm Test Show",
+    "LIVE EVENT 02 - 8:75pm Test Show",
+])
+def test_an_impossible_12_hour_time_is_not_matched(name):
+    """Dispatcharr adds 12 to a pm hour without a range check.
+
+    "20:00pm" became hour 32, datetime.replace raised ValueError, and the XMLTV export
+    has no handler around it, so the file ended before every dummy programme. The
+    pattern itself must refuse the time, because the renderer never checks it.
+    """
+    us = next(p for p in ecm_profiles.PROFILES if p.key == "us_et")
+    assert ecm_profiles.compile_pattern(us.time_pattern).search(name) is None
+
+
+@pytest.mark.parametrize("name,hour,minute", [
+    ("LIVE EVENT 02 - 12am Test Show", "12", None),
+    ("LIVE EVENT 02 - 12:30pm Test Show", "12", "30"),
+    ("LIVE EVENT 02 - 00:30am Test Show", "00", "30"),
+    ("PPV EVENT 01: Test (12.12 09:00 PM ET)", "09", "00"),
+    ("PPV EVENT 01: Test (12.12 9:59 PM ET)", "9", "59"),
+    ("LIVE EVENT 10 - 10pm Test Show", "10", None),
+])
+def test_every_possible_12_hour_time_is_still_matched(name, hour, minute):
+    us = next(p for p in ecm_profiles.PROFILES if p.key == "us_et")
+    match = ecm_profiles.compile_pattern(us.time_pattern).search(name)
+    assert (match.group("hour"), match.group("minute")) == (hour, minute)
+
+
 def test_the_superseded_pattern_is_still_listed_as_a_stock_default():
     """An existing installation carries the OLD pattern on its EPG source row.
 

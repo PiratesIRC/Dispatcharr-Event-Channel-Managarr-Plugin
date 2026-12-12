@@ -156,6 +156,18 @@ import ecm_profiles  # noqa: E402
 # (the two copies stay equal and the superseded pattern stays listed). Nothing else
 # in the method moved.
 #
+# _get_or_create_managed_epg_source was re-recorded a NINTH time on 2026-12-12.
+# Its us_time_pattern literal matches only an hour of 0 to 12 and a minute of 0 to
+# 59. Measured live that day: "BOXING 01 : ... 20:00pm" became hour 32 in
+# Dispatcharr, which raised, blanked that channel in the guide and ended the XMLTV
+# export before every dummy programme. The superseded pattern joined stock_patterns
+# as _prev_us_time_any_hour, and so did ecm_parsing.AT_TIME_PATTERN_ANY_HOUR, the AT
+# format's equivalent. Covered by tests/contract/test_us_pattern_parity.py
+# (impossible times are refused, possible ones still match),
+# tests/unit/test_at_channel_format.py (the same for AT) and
+# tests/unit/test_at_format_managed_source.py (a stored superseded pattern is
+# upgraded). Nothing else in the method moved.
+#
 # The other two remain at their original S2 baseline values and must not be
 # touched without the same argument.
 FROZEN_BODIES = {
@@ -163,8 +175,8 @@ FROZEN_BODIES = {
     "_detach_managed_epg": "9e8d367e7d0789715e04249dab786a494b7f6919a60d6f9c755029e8261b98ca",
     # re-recorded 2026-11-14, see the note above
     "_managed_override_ids": "845858e0c343b9a0afdcd163f0373161396f12da3213beefbde9de90fd453d73",
-    # re-recorded 2026-08-12, 2026-08-14, 2026-08-29, 2026-08-30, twice on 2026-09-05, 2026-10-09 and 2026-11-27, see the notes above
-    "_get_or_create_managed_epg_source": "15c26a92ac97009fbcba0fd54259a0c74c1991ed05b501445a2fc89f34916eeb",
+    # re-recorded 2026-08-12, 2026-08-14, 2026-08-29, 2026-08-30, twice on 2026-09-05, 2026-10-09, 2026-11-27 and 2026-12-12, see the notes above
+    "_get_or_create_managed_epg_source": "31db09c75a9894c8fe44346b468d740e381f39123ae45e68956a6dc08ae49576",
     # re-recorded 2026-08-12 and 2026-09-19, see the notes above
     "_localized_template_props": "b5d1608dcdd70292a004b519a4d13264fc3014ba51eaa747bd4238f7b7a8af53",
 }

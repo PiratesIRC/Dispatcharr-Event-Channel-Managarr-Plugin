@@ -158,3 +158,27 @@ def test_patterns_compile_in_javascript():
     result = subprocess.run(["node", "-e", src + ";console.log('ok')"],
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0 and result.stdout.strip() == "ok", result.stderr
+
+
+@pytest.mark.parametrize("when", [
+    "9 Oct 20:00 PM ET", "9 Oct 20:00pm", "9 Oct 13pm", "Oct 9 99:00 AM ET",
+    "9 Oct 7:75 PM ET", "9 Oct 19:75 ET",
+])
+def test_an_impossible_clock_time_is_not_read(when):
+    # Dispatcharr adds 12 to a pm hour without a range check, so "20:00pm" became hour
+    # 32, raised, and ended the XMLTV export early (measured 2026-12-12, US format).
+    assert TIME.search(f"NFL 01: Bears at Lions @ {when}") is None
+
+
+@pytest.mark.parametrize("when,hour,minute,ampm", [
+    ("9 Oct 12:00 AM ET", "12", "00", "AM"),
+    ("9 Oct 12:59pm", "12", "59", "pm"),
+    ("9 Oct 7pm ET", "7", None, "pm"),
+    ("9 Oct 20:00 ET", "20", "00", None),
+    # A zone whose name starts with AM is not a meridiem.
+    ("9 Oct 20:00 AMT", "20", "00", None),
+    ("9 Oct 19:30:00 ET", "19", "30", None),
+])
+def test_a_possible_clock_time_beside_the_guard_is_still_read(when, hour, minute, ampm):
+    m = TIME.search(f"NFL 01: Bears at Lions @ {when}")
+    assert (m.group("hour"), m.group("minute"), m.group("ampm")) == (hour, minute, ampm)

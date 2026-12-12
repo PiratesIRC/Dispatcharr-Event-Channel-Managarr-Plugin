@@ -265,7 +265,9 @@ US_ET = Profile(
         r"\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d+|$)"
     ),
     date_pattern=r"\b(?<month>\d{1,2})[./](?<day>\d{1,2})(?:[./](?<year>\d{2,4}))?\b",
-    time_pattern=r"(?<![\d:])(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])(?![A-Za-z])",
+    # Hours 0 to 12 and minutes 0 to 59 only: Dispatcharr does not range-check a pm hour,
+    # so "20:00pm" became hour 32 and ended the XMLTV export early (2026-12-12).
+    time_pattern=r"(?<![\d:])(?<hour>0?\d|1[0-2])(?::(?<minute>[0-5]\d))?\s*(?<ampm>[AaPp][Mm])(?![A-Za-z])",
     timezone="America/New_York",
     output_timezone="America/Chicago",
     program_duration_minutes=240,

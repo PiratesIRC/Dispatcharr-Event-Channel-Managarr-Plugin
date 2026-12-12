@@ -474,11 +474,13 @@ def short_channel_name_match(channel_name, threshold=SHORT_CHANNEL_NAME_DEFAULT)
 # such a channel on a time that is not in its name at all. The leading (?<![\d:])
 # stops a match beginning inside a longer number or inside a clock time.
 #
+# Only an hour of 0 to 12 and a minute of 0 to 59 match, so "20:00pm" is not a time.
+#
 # This must stay equal to `us_time_pattern` in plugin.py, which is the copy written
 # onto the managed EPG source and therefore the one used for any channel bound to it.
 # tests/contract/test_us_pattern_parity.py holds the two together.
 _DEFAULT_TIME_OF_DAY = (
-    r"(?<![\d:])(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?\s*(?P<ampm>[AaPp][Mm])(?![A-Za-z])")
+    r"(?<![\d:])(?P<hour>0?\d|1[0-2])(?::(?P<minute>[0-5]\d))?\s*(?P<ampm>[AaPp][Mm])(?![A-Za-z])")
 
 # Rewrites a JavaScript named group (?<name> into the Python (?P<name> form while
 # leaving a lookbehind (?<= or (?<! alone. Dispatcharr stores its patterns in the
@@ -1465,7 +1467,18 @@ AT_TITLE_PATTERN = (
 # The clock time is read only where it follows the @ date, so a number in the title
 # ("Nets vs 76ers", "#5 North Carolina") can never be taken for the air time. The am/pm
 # marker is optional: without it the renderer reads the hour as a 24-hour clock.
+#
+# The lookahead before the hour refuses an hour above 12 beside am/pm ("20:00pm") and a
+# minute above 59. Dispatcharr checks neither, and the error it raises blanks the channel
+# in the guide and ends the XMLTV export early (measured 2026-12-12).
 AT_TIME_PATTERN = (
+    r"@\s*" + _AT_DATE_WORDS + r"(?:,?\s+\d{4})?,?\s+"
+    r"(?!(?:1[3-9]|[2-9]\d)(?::\d{2})?\s*[AaPp][Mm](?![A-Za-z\d])|\d{1,2}:[6-9]\d)"
+    r"(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])?(?![A-Za-z\d])"
+)
+# Superseded on 2026-12-12 by the pattern above. plugin.py lists it as a stock default, so
+# a source still carrying it is upgraded.
+AT_TIME_PATTERN_ANY_HOUR = (
     r"@\s*" + _AT_DATE_WORDS + r"(?:,?\s+\d{4})?,?\s+"
     r"(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])?(?![A-Za-z\d])"
 )

@@ -90,3 +90,30 @@ def test_a_pattern_the_operator_wrote_is_kept(run):
     kept = run("AT", existing=_Source(custom))
     assert kept.custom_properties["title_pattern"] == r"(?<title>.+)"
     assert kept.custom_properties["time_pattern"] == ecm_parsing.AT_TIME_PATTERN
+
+
+@pytest.mark.parametrize("python_form", [False, True])
+def test_a_source_on_the_time_pattern_shipped_before_2026_12_12_is_upgraded(run, python_form):
+    # It accepted "20:00pm", which Dispatcharr turns into hour 32 and fails on.
+    superseded = r"(?<![\d:])(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])(?![A-Za-z])"
+    if python_form:
+        superseded = superseded.replace("(?<hour", "(?P<hour").replace(
+            "(?<minute", "(?P<minute").replace("(?<ampm", "(?P<ampm")
+    current = run("US").custom_properties
+    assert current["time_pattern"] != superseded
+    upgraded = run("US", existing=_Source(dict(current, time_pattern=superseded)))
+    assert upgraded.saved
+    assert upgraded.custom_properties["time_pattern"] == current["time_pattern"]
+
+
+def test_an_at_source_on_the_time_pattern_shipped_before_2026_12_12_is_upgraded(run):
+    # Written out in full, so this fails if the recorded superseded value is altered.
+    superseded = (
+        r"@\s*" + ecm_parsing._AT_DATE_WORDS + r"(?:,?\s+\d{4})?,?\s+"
+        r"(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])?(?![A-Za-z\d])"
+    )
+    assert ecm_parsing.AT_TIME_PATTERN != superseded
+    existing = _Source(dict(run("AT").custom_properties, time_pattern=superseded))
+    upgraded = run("AT", existing=existing)
+    assert upgraded.saved
+    assert upgraded.custom_properties["time_pattern"] == ecm_parsing.AT_TIME_PATTERN

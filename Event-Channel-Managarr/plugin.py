@@ -3542,7 +3542,10 @@ class Plugin:
         # pattern only titled a guide entry, but [UndatedEnded] hides a channel on the time
         # it returns. The leading (?<![\d:]) stops a match beginning inside a longer number
         # or inside a clock time, the same hazard bug-146 fixed for the title pattern.
-        us_time_pattern = r"(?<![\d:])(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])(?![A-Za-z])"
+        # Only an hour of 0 to 12 and a minute of 0 to 59 match. Dispatcharr adds 12 to a
+        # pm hour without a range check, so "20:00pm" became hour 32 and raised, which
+        # blanked that channel in the guide and ended the XMLTV export early (2026-12-12).
+        us_time_pattern = r"(?<![\d:])(?<hour>0?\d|1[0-2])(?::(?<minute>[0-5]\d))?\s*(?<ampm>[AaPp][Mm])(?![A-Za-z])"
         us_date_pattern = r"\b(?<month>\d{1,2})[./](?<day>\d{1,2})(?:[./](?<year>\d{2,4}))?\b"
 
         # Format: "SE" (pipe-delimited, 24h time, named month):
@@ -3653,6 +3656,11 @@ class Plugin:
         # clock time, so the am/pm marker could match the opening letters of a word.
         _prev_us_time_unbounded = r"(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])"
 
+        # Superseded on 2026-12-12: accepted any two-digit hour before am/pm, such as the
+        # 20 in "20:00pm". Listed here so sources still carrying it auto-upgrade.
+        _prev_us_time_any_hour = (
+            r"(?<![\d:])(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])(?![A-Za-z])")
+
         # Previous default (pre bug-051, JS form as stored on live sources): required a
         # PPV/LIVE prefix, so bare "EVENT N:" names fell to the renderer fallback. Listed
         # here so sources still carrying it auto-upgrade to the prefix-optional default.
@@ -3719,8 +3727,11 @@ class Plugin:
                               ecm_parsing.AT_TITLE_PATTERN, _py_named(ecm_parsing.AT_TITLE_PATTERN)},
             "time_pattern": {us_time_pattern, _py_named(us_time_pattern), _orig_time,
                              _prev_us_time_unbounded, _py_named(_prev_us_time_unbounded),
+                             _prev_us_time_any_hour, _py_named(_prev_us_time_any_hour),
                              se_time_pattern, _py_named(se_time_pattern),
-                             ecm_parsing.AT_TIME_PATTERN, _py_named(ecm_parsing.AT_TIME_PATTERN)},
+                             ecm_parsing.AT_TIME_PATTERN, _py_named(ecm_parsing.AT_TIME_PATTERN),
+                             ecm_parsing.AT_TIME_PATTERN_ANY_HOUR,
+                             _py_named(ecm_parsing.AT_TIME_PATTERN_ANY_HOUR)},
             "date_pattern": {us_date_pattern, _py_named(us_date_pattern),
                              se_date_pattern, _py_named(se_date_pattern),
                              ecm_parsing.AT_DATE_PATTERN, _py_named(ecm_parsing.AT_DATE_PATTERN)},
