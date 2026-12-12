@@ -431,6 +431,11 @@ time patterns, templates, categories and artwork are yours to edit in Dispatchar
 source editor, and the plugin will not overwrite them. The shared
 source keeps being maintained by the plugin; a mapped source does not.
 
+There is one exception. If the source's time pattern is still an older default of this
+plugin that you have not edited, an applied run replaces it with the current default. The
+older ones accepted impossible times such as `20:00pm`, and one such channel name could cut
+Dispatcharr's guide file short. A pattern you wrote or changed is kept.
+
 Two consequences follow from that:
 
 - The seeded patterns are the US ones. If your global **Channel Name Format** is `SE`, a

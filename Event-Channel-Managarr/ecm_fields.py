@@ -101,7 +101,7 @@ NEW_FIELDS = {
     },
     "group_epg_source_rows": {
         "label": "🗂️ Per-Group EPG Sources",
-        "help_text": "Gives a channel group its own dummy EPG source, so groups needing different timezones, durations or title patterns do not have to share one. Add one row per group and type the source name. A group you do not list keeps the shared source, so an empty table changes nothing. The plugin creates a listed source and seeds it from the settings above, then never writes to it again: from that point its timezone, duration, patterns and templates are yours to edit in Dispatcharr's own EPG source editor. The group must also be in scan scope, meaning it is picked in Channel Groups above or that field is empty, or the mapping creates a source and moves nothing. Removing a row moves those channels back to the shared source on the next applied run. Run Validate Configuration after editing this.",
+        "help_text": "Gives a channel group its own dummy EPG source, so groups needing different timezones, durations or title patterns do not have to share one. Add one row per group and type the source name. A group you do not list keeps the shared source, so an empty table changes nothing. The plugin creates a listed source and seeds it from the settings above, then never writes to it again: from that point its timezone, duration, patterns and templates are yours to edit in Dispatcharr's own EPG source editor. The one exception: a time pattern that is still an unedited older default of this plugin is replaced with the current default. The group must also be in scan scope, meaning it is picked in Channel Groups above or that field is empty, or the mapping creates a source and moves nothing. Removing a row moves those channels back to the shared source on the next applied run. Run Validate Configuration after editing this.",
         "columns": {"group": "Channel group", "source": "EPG source name"},
     },
 }
@@ -145,7 +145,7 @@ HELP_PARAGRAPHS = {
     "group_epg_source_rows_about": (
         "Gives a channel group its own dummy EPG source, so groups needing different timezones, durations or title patterns do not have to share one. Add one row per group and type the source name. A group you do not list keeps the shared source, so an empty table changes nothing.",
         [
-            ("Who edits the source", "The plugin creates a listed source and seeds it from the settings above, then never writes to it again: from that point its timezone, duration, patterns and templates are yours to edit in Dispatcharr's own EPG source editor."),
+            ("Who edits the source", "The plugin creates a listed source and seeds it from the settings above, then never writes to it again: from that point its timezone, duration, patterns and templates are yours to edit in Dispatcharr's own EPG source editor. The one exception: a time pattern that is still an unedited older default of this plugin is replaced with the current default."),
             ("Scan scope", "The group must also be in scan scope, meaning it is picked in Channel Groups above or that field is empty, or the mapping creates a source and moves nothing."),
             ("Removing a row", "Removing a row moves those channels back to the shared source on the next applied run. Run Validate Configuration after editing this table."),
         ],

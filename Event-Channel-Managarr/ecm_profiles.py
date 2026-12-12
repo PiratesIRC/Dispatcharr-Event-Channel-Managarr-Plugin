@@ -65,7 +65,8 @@ class Profile:
     # this frozen dataclass, and every dataclasses.replace call, keeps working.
     #
     # user_managed True means the plugin seeds the source once when it CREATES it
-    # and never writes to it again, so the operator owns its timezone, duration,
+    # and then leaves it alone (one exception: see upgraded_time_pattern), so the
+    # operator owns its timezone, duration,
     # patterns and templates from that moment on. That is the whole point of the
     # per-group feature, and it is why such a source cannot carry plugin state in
     # its custom_properties: Dispatcharr's own EPG source editor rebuilds that
@@ -821,6 +822,30 @@ def build_group_profiles(settings):
 PATTERN_PROPERTY_KEYS = ("title_pattern", "time_pattern", "date_pattern")
 
 
+# Every US clock time pattern this plugin shipped before the current one. All of them
+# accept an hour above 12 beside am/pm, which Dispatcharr turns into an hour above 23
+# and raises on, ending the XMLTV export early (measured 2026-12-12). When the default
+# changes, append the previous one here AND to stock_patterns in plugin.py.
+SUPERSEDED_TIME_PATTERNS = (
+    r"(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])",
+    r"(?<![\d:])(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<ampm>[AaPp][Mm])(?![A-Za-z])",
+)
+
+
+def upgraded_time_pattern(stored):
+    """The pattern to store in place of `stored`, or None to leave it alone. Pure.
+
+    Answers only for an exact copy of a superseded default, in either named-group
+    form. This is the ONE property the plugin replaces on a source it otherwise leaves
+    to the operator: a copy of the old default is not the operator's wording, and
+    keeping it lets one bad channel name cut the whole guide export short.
+    """
+    for old in SUPERSEDED_TIME_PATTERNS:
+        if stored in (old, to_python_named(old)):
+            return US_ET.time_pattern
+    return None
+
+
 # --- who owns the two fallback template fields ----------------------------------
 #
 # The plugin used to rewrite both on every applied run, so an operator who edited
@@ -906,7 +931,7 @@ def source_props_to_write(profile, current_props, desired_props):
     """The properties to store on this source, or None meaning write nothing. Pure.
 
     THE OWNERSHIP RULE: a `user_managed` source is seeded once when the plugin
-    creates it and is never written again, so the operator owns its timezone,
+    creates it and is never written again (except by upgraded_time_pattern), so the operator owns its timezone,
     duration, templates and patterns from that moment on. That is the entire point
     of the per-group feature. Every other profile keeps the existing behaviour, in
     which the plugin restores the properties it owns on each applied run.

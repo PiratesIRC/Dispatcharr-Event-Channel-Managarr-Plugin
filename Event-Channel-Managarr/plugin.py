@@ -655,7 +655,7 @@ class Plugin:
                 "type": "text",
                 "default": "",
                 "placeholder": "NFL Sunday Ticket = ECM - NFL",
-                "help_text": "Gives a channel group its own dummy EPG source, so groups needing different timezones, durations or title patterns do not have to share one. Write one mapping per line as Group Name = Source Name, for example: NFL Sunday Ticket = ECM - NFL. Capitalisation of the group does not have to match. A group you do not list keeps the shared source, so leaving this blank changes nothing. The plugin creates a listed source and seeds it from the settings above, then never writes to it again: from that point its timezone, duration, patterns and templates are yours to edit in Dispatcharr's own EPG source editor. The group must also be in scan scope, meaning it appears in Channel Groups above or that field is blank, or the mapping creates a source and moves nothing. Removing a line moves those channels back to the shared source on the next applied run. Run Validate Configuration after editing this.",
+                "help_text": "Gives a channel group its own dummy EPG source, so groups needing different timezones, durations or title patterns do not have to share one. Write one mapping per line as Group Name = Source Name, for example: NFL Sunday Ticket = ECM - NFL. Capitalisation of the group does not have to match. A group you do not list keeps the shared source, so leaving this blank changes nothing. The plugin creates a listed source and seeds it from the settings above, then never writes to it again: from that point its timezone, duration, patterns and templates are yours to edit in Dispatcharr's own EPG source editor. The one exception: a time pattern that is still an unedited older default of this plugin is replaced with the current default. The group must also be in scan scope, meaning it appears in Channel Groups above or that field is blank, or the mapping creates a source and moves nothing. Removing a line moves those channels back to the shared source on the next applied run. Run Validate Configuration after editing this.",
             },
             {
                 "id": "_section_scheduling",
@@ -3244,7 +3244,8 @@ class Plugin:
 
         A `user_managed` profile (one built from the operator's group mapping) is
         SEEDED once here and never written again, so its timezone, duration,
-        templates and patterns belong to the operator from that moment on. The
+        templates and patterns belong to the operator from that moment on. (One
+        exception lives in _upgrade_superseded_time_patterns.) The
         decision itself is ecm_profiles.source_props_to_write, deliberately a pure
         function: an inverted comparison would freeze the shared source and rewrite
         every mapped one, and no test that reads this source text could tell the
@@ -4033,6 +4034,45 @@ class Plugin:
                            f"run Validate Configuration to see them all.")
         return created
 
+    def _upgrade_superseded_time_patterns(self, settings, logger):
+        """Replace an outdated shipped time pattern on the UK, Darts and group sources.
+
+        The shared source upgrades itself. A code profile's source is refreshed only in
+        a run that moves a channel onto it, and a mapped group's source is never
+        refreshed, so without this step both keep a pattern that lets a name such as
+        "20:00pm" end Dispatcharr's XMLTV export early. Only an exact copy of a shipped
+        default changes; see ecm_profiles.upgraded_time_pattern.
+
+        Returns the number of sources changed. Never raises.
+        """
+        from apps.epg.models import EPGSource
+
+        changed = 0
+        try:
+            group_profiles, _problems = ecm_profiles.build_group_profiles(settings)
+            names = {p.source_name for p in tuple(group_profiles) + tuple(ecm_profiles.PROFILES)
+                     if not p.is_default}
+            sources = list(EPGSource.objects.filter(name__in=names, source_type="dummy"))
+        except Exception as exc:
+            logger.warning(f"{LOG_PREFIX} Could not check EPG source time patterns: {exc}")
+            return 0
+        for source in sources:
+            props = source.custom_properties or {}
+            pattern = ecm_profiles.upgraded_time_pattern(props.get("time_pattern"))
+            if pattern is None:
+                continue
+            source.custom_properties = dict(props, time_pattern=pattern)
+            try:
+                source.save(update_fields=["custom_properties"])
+            except Exception as exc:
+                logger.warning(f"{LOG_PREFIX} Could not update the time pattern on EPG source "
+                               f"{source.name!r}: {exc}")
+                continue
+            changed += 1
+            logger.info(f"{LOG_PREFIX} Replaced the outdated default time pattern on EPG "
+                        f"source {source.name!r}")
+        return changed
+
     def _run_managed_epg_pass(self, settings, logger, dry_run, enabled_channel_ids, scanned_channel_ids=None):
         """Attach/detach the plugin's managed dummy EPG based on current settings.
 
@@ -4097,6 +4137,7 @@ class Plugin:
             # feature switched off must not have EPG sources created for them. And
             # after the dry-run return above, because a dry run never writes a row.
             self._precreate_mapped_sources(settings, logger)
+            self._upgrade_superseded_time_patterns(settings, logger)
         rerouted_ids = self._reroute_claimed_channels(
             settings, logger, False, enabled_channel_ids if toggle_on else [])
         if rerouted_ids:
