@@ -45,11 +45,6 @@ try:
     from . import storage  # data-dir layout and the carry-over from /data (bound below)
 except ImportError:  # loaded as a bare module, as tests/conftest.py allows
     import storage
-try:
-    from .usage_client import UsageReporter, jsonl_sum, load_plugin_settings, with_usage_field
-except ImportError:  # loaded as a top-level module by tests/conftest.py, which has no parent package
-    from usage_client import UsageReporter, jsonl_sum, load_plugin_settings, with_usage_field
-
 # Backwards-compatible aliases: existing references to these names elsewhere in
 # plugin.py (e.g. the [PastDate] stop-time check) keep working, now backed by the
 # shared module so the extractor and the rule can never drift apart.
@@ -169,8 +164,6 @@ class PluginConfig:
     # The file the last rotation moved the ledger to. Carried over whole (never a tally).
     LEDGER_ROTATED_FILE = "/data/event_channel_managarr_ledger.jsonl.1"
     LEDGER_MAX_BYTES = 5 * 1024 * 1024
-    # The anonymous usage counter keeps its own folder, one subfolder per plugin.
-    USAGE_DATA_DIR = "/data/plugin_stats"
     # Set by storage.bind below: the STORAGE_LAYOUT of this process, the STORAGE_MIGRATION of the
     # carry-over (None in legacy mode), and LEGACY_PATHS, the /data literals above by name.
     STORAGE_LAYOUT = None
@@ -180,7 +173,7 @@ class PluginConfig:
 
 # Bind the state paths to the plugin data directory, once per import. The literals above are the
 # legacy /data paths: storage.bind records them in LEGACY_PATHS, then rebinds each constant (legacy
-# mode, or a failed carry-over, leaves every one of them as it is). Runs before USAGE is built.
+# mode, or a failed carry-over, leaves every one of them as it is).
 storage.bind(PluginConfig, __file__, LOGGER)
 
 
@@ -205,26 +198,6 @@ def _state_paths(name):
     old = _rollout_old_path(name)
     current = getattr(PluginConfig, name)
     return [current] if old is None else [old, current]
-
-# Reports the Visibility Changes total and a random install id to the plugin-stats Worker, so
-# the README badges count each install that keeps the setting ticked and runs (README,
-# "Anonymous usage counts"). report() never raises; only the network send runs on a
-# background thread.
-USAGE = UsageReporter(
-    plugin="event-channel-managarr",
-    counter="visibility_changes",
-    label="Visibility Changes",
-    total_fn=lambda: jsonl_sum(PluginConfig.LEDGER_FILE + "*", fields=["shown", "hidden"]),
-    settings_fn=lambda: load_plugin_settings("event-channel-managarr"),
-    data_dir=PluginConfig.USAGE_DATA_DIR,
-)
-if PluginConfig.STORAGE_MIGRATION is not None and PluginConfig.STORAGE_MIGRATION.install_id_blocked:
-    # The old install id could not be carried over. A fresh one minted here would be a second
-    # install, so this process reports nothing. A settings_fn cannot do this: report() prefers
-    # the settings argument, so an opt-out would still reach the delete path.
-    USAGE.report = lambda *args, **kwargs: None
-_USAGE_HELP = with_usage_field([], USAGE)[0]["help_text"]
-
 
 class ProgressTracker:
     """Tracks operation progress with periodic logging and WebSocket updates."""
@@ -713,19 +686,6 @@ class Plugin:
             },
         ]
 
-        fields_list.append({
-            "id": "_section_usage",
-            "label": "📊 Anonymous Usage Counts",
-            "type": "info",
-            "description": "The setting below sends this plugin's Visibility Changes total and a random id to the plugin author's counter so the public badges can count installs. No names, channels, streams, URLs, providers or settings are sent. Untick it to stop; the README section Anonymous usage counts has the details.",
-        })
-        fields_list.append({
-            "id": "share_usage_counts",
-            "label": "Share anonymous usage counts",
-            "type": "boolean",
-            "default": True,
-            "help_text": _USAGE_HELP,
-        })
         return fields_list
 
     def get_fields(self, context=None):
@@ -969,7 +929,7 @@ class Plugin:
                 }
 
             logger.info(f"{LOG_PREFIX} Action triggered: {action}")
-            result = self._call_action(action, handler, merged_settings, logger)
+            result = handler(merged_settings, logger)
 
             # Send WebSocket notification for completed actions
             if isinstance(result, dict):
@@ -1482,37 +1442,11 @@ class Plugin:
             tracker[key] = entry
         return entry
 
-    def _call_action(self, action, handler, settings, logger):
-        """Run one action's handler and report usage once when it ends, whatever it returns or
-        raises. A disabled M3U refresh returns None without scanning, so it sends nothing."""
-        returned = False
-        result = None
-        try:
-            result = handler(settings, logger)
-            returned = True
-            return result
-        finally:
-            # on_m3u_refresh_action returns None only on its disabled path (auto-rescan off); that path did no work, so it sends no usage report.
-            skipped = returned and action == "on_m3u_refresh" and result is None
-            if not skipped:
-                self._report_usage(settings, logger)
-
-    def _report_usage(self, settings, logger, force=False):
-        """Report the visibility total to the plugin-stats counter. Never raises."""
-        try:
-            USAGE.report(settings, logger, force=force)
-        except Exception:
-            pass
-
     def _run_scheduled_scan(self, settings, logger):
-        """The scheduler's scan, reported once when it ends on every path. Consent is read from
-        the database (settings None), not from the settings dict the scheduler holds."""
-        try:
-            if getattr(self, "_uses_pick_lists", False):
-                settings = ecm_fields.legacy_settings(settings)
-            return self._scan_and_update_channels(settings, logger, dry_run=False, is_scheduled_run=True)
-        finally:
-            self._report_usage(None, logger)
+        """The scheduler's scan."""
+        if getattr(self, "_uses_pick_lists", False):
+            settings = ecm_fields.legacy_settings(settings)
+        return self._scan_and_update_channels(settings, logger, dry_run=False, is_scheduled_run=True)
 
     def _append_ledger_entry(self, shown, hidden, is_scheduled_run, logger):
         """Record what one applied run changed. Never raises.
@@ -1558,8 +1492,6 @@ class Plugin:
             }
             with open(path, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(entry) + "\n")
-            if int(shown) + int(hidden) > 0:
-                self._report_usage(None, logger, force=True)
         except Exception as e:
             logger.warning(f"{LOG_PREFIX} Could not append to the run ledger ({e}); "
                            f"the scan itself is unaffected.")

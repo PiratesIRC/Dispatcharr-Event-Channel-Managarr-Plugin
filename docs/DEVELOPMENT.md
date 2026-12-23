@@ -84,8 +84,7 @@ ECM state files. The data folder is `/data/plugins/_data/event-channel-managarr/
 - `settings.json`: saved settings (on-disk cache of the settings row)
 - `last_run.json` (beside the data folder, `/data/plugins/_data/event-channel-managarr.last_run.json`): last-run timestamp per scheduled time
 - `undated_first_seen.json`: per-channel first-seen record for channels whose names carry no date. Each entry holds the channel name, the date it was first seen and, for entries written by version `1.26.2450117` or later, the exact moment. `[UndatedAge:days]` uses the date; `[UndatedEnded]` uses the moment as well, to reject an inferred event window that closed before the channel existed.
-- `ledger.jsonl`: one line per applied run, recording how many channels changed visibility. The anonymous usage count sums it. The README badges read the plugin-stats Worker, which sums every opted-in install; the gist pipeline was retired 2026-10-10 and the gist itself is no longer updated.
-- `usage/event-channel-managarr/`: anonymous usage count state (install_id, sent, backoff, disabled, delete_backoff, lock)
+- `ledger.jsonl`: one line per applied run, recording how many channels changed visibility. The plugin only appends to it.
 - `/data/plugins/_data/event-channel-managarr.scan.lock`: guards against two scans running at once (taken together with the old `/data/event_channel_managarr_scan.lock` while the rollout keeps it)
 - `group_sources.json`: the dummy EPG sources the plugin created for each group mapping. Never lose it.
 

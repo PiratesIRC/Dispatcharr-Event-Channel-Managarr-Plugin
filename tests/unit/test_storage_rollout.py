@@ -43,14 +43,6 @@ class Log:
         self.errors.append(a)
 
 
-class FakeUsage:
-    def __init__(self):
-        self.calls = []
-
-    def report(self, settings=None, logger=None, force=False):
-        self.calls.append(force)
-
-
 @pytest.fixture
 def rollout(plugin_module, tmp_path, monkeypatch):
     """Old /data files in tmp/old; the new, beside-the-data-dir files in tmp/plugins/_data."""
@@ -245,12 +237,9 @@ def test_a_ledger_line_lands_after_the_old_tail_in_order(rollout, monkeypatch):
         fh.write(b'{"shown": 2}\n')
     stamp = datetime.datetime(2026, 11, 25, 12, 0, tzinfo=datetime.timezone.utc)
     monkeypatch.setattr(plugin, "timezone", types.SimpleNamespace(now=lambda: stamp))
-    fake = FakeUsage()
-    monkeypatch.setattr(plugin, "USAGE", fake)
     _plugin(rollout)._append_ledger_entry(shown=1, hidden=0, is_scheduled_run=False, logger=LOG)
     lines = open(cfg.LEDGER_FILE, "rb").read().splitlines()
     assert [json.loads(x)["shown"] for x in lines] == [1, 2, 1]
-    assert fake.calls == [True]
 
 
 def _old_ledger(r):

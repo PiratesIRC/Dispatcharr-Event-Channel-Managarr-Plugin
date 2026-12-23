@@ -102,19 +102,3 @@ def _sandbox_plugin_data_paths(plugin_module, tmp_path, monkeypatch):
         monkeypatch.setattr(cfg, "LEGACY_PATHS", redirected, raising=False)
     monkeypatch.setattr(plugin_module.storage._ps, "REFUSE_REAL_DATA", True)
     yield
-
-
-@pytest.fixture(autouse=True)
-def _no_usage_report_leaves_the_test(plugin_module, monkeypatch, tmp_path):
-    """No test may send a usage report or write /data/plugin_stats.
-
-    The reporter swallows every exception, so a leak is recorded here and failed at
-    teardown rather than raised where it happened.
-    """
-    usage = plugin_module.USAGE
-    started = []
-    monkeypatch.setattr(usage, "data_dir", str(tmp_path / "plugin_stats"), raising=False)
-    monkeypatch.setattr(usage, "directory", str(tmp_path / "plugin_stats" / "event-channel-managarr"), raising=False)
-    monkeypatch.setattr(usage, "_start", lambda *a, **k: started.append(a), raising=False)
-    yield
-    assert started == [], "a test started a real usage send"

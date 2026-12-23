@@ -161,7 +161,6 @@ COLLAPSED_SECTIONS = frozenset((
     "_section_duplicates",
     "_section_scheduling",
     "_section_advanced",
-    "_section_usage",
 ))
 
 # Starting height, in lines, of text fields that usually hold one short value.

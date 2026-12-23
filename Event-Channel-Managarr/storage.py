@@ -30,7 +30,6 @@ _BIND_TABLE = (
     ("GROUP_SOURCE_RECORD_FILE", "file", "group_sources.json"),
     ("LEDGER_FILE", "tally", "ledger.jsonl"),
     ("LEDGER_ROTATED_FILE", "file", "ledger.jsonl.1"),
-    ("USAGE_DATA_DIR", "usage_dir", "usage"),
     ("LAST_RUN_FILE", "beside", None),
     ("SCAN_LOCK_FILE", "nocopy", None),
 )
@@ -48,7 +47,6 @@ SPEC = _ps.Spec(
     table=_BIND_TABLE,
     beside=_BESIDE,
     reports_subdir=None,
-    usage_subdir="event-channel-managarr",
     tally_offsets="ledger.offsets.json",
     tally_lock="ledger.lock",
     reports_constant="REPORT_DIR",

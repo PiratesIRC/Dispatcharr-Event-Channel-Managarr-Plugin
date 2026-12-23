@@ -36,12 +36,10 @@ def world(plugin_module, tmp_path, monkeypatch):
     old = tmp_path / "old"
     old.mkdir()
     legacy = {name: str(old / name.lower()) for name, _kind, _rel in storage.SPEC.table}
-    legacy["USAGE_DATA_DIR"] = str(old / "plugin_stats")
     monkeypatch.setattr(cfg, "LEGACY_PATHS", legacy)
     # The constants start at the legacy paths, as they do in a fresh process before bind runs.
     for name, value in legacy.items():
-        if name != "USAGE_DATA_DIR":
-            monkeypatch.setattr(cfg, name, value)
+        monkeypatch.setattr(cfg, name, value)
     monkeypatch.setattr(cfg, "STORAGE_LAYOUT", None)
     monkeypatch.setattr(cfg, "STORAGE_MIGRATION", None)
     plugins = tmp_path / "plugins"
@@ -67,7 +65,6 @@ def test_items_map_every_constant_to_its_new_home(world):
     assert items["UNDATED_FIRST_SEEN_FILE"].new == str(data / "undated_first_seen.json")
     assert items["GROUP_SOURCE_RECORD_FILE"].new == str(data / "group_sources.json")
     assert items["LEDGER_FILE"].new == str(data / "ledger.jsonl")
-    assert items["USAGE_DATA_DIR"].new == str(data / "usage")
     assert items["LAST_RUN_FILE"].new == os.path.join(str(plugins), "_data", KEY + ".last_run.json")
     assert items["SCAN_LOCK_FILE"].new == os.path.join(str(plugins), "_data", KEY + ".scan.lock")
 
@@ -82,7 +79,6 @@ def test_bind_rebinds_the_constants_and_keeps_the_legacy_literals(world, monkeyp
     assert layout.legacy is False and layout.data_dir == str(data)
     assert cfg.SETTINGS_FILE == str(data / "settings.json")
     assert cfg.LEDGER_FILE == str(data / "ledger.jsonl")
-    assert cfg.USAGE_DATA_DIR == str(data / "usage")
     assert cfg.LAST_RUN_FILE == os.path.join(str(root), "_data", KEY + ".last_run.json")
     assert cfg.LEGACY_PATHS["SETTINGS_FILE"] == world["legacy"]["SETTINGS_FILE"]
     assert cfg.STORAGE_MIGRATION is not None
@@ -130,34 +126,6 @@ def test_settings_and_results_are_copied_and_a_new_file_wins(world):
     assert os.path.exists(world["legacy"]["SETTINGS_FILE"]), "the old file is never deleted"
 
 
-def test_usage_dir_is_copied_under_the_plugin_subfolder(world):
-    src = os.path.join(world["legacy"]["USAGE_DATA_DIR"], KEY)
-    os.makedirs(src)
-    with open(os.path.join(src, "install_id"), "w") as fh:
-        fh.write("a" * 32)
-    result = _migrate(world)
-    assert result.install_id_blocked is False
-    assert (world["data"] / "usage" / KEY / "install_id").read_text() == "a" * 32
-
-
-def test_a_failed_install_id_copy_blocks_usage_reporting(world, monkeypatch):
-    src = os.path.join(world["legacy"]["USAGE_DATA_DIR"], KEY)
-    os.makedirs(src)
-    with open(os.path.join(src, "install_id"), "w") as fh:
-        fh.write("b" * 32)
-    real = world["storage"]._ps.atomic_write_bytes
-
-    def refuse_install_id(path, data):
-        if path.endswith("install_id"):
-            raise OSError("read-only")
-        return real(path, data)
-
-    monkeypatch.setattr(world["storage"]._ps, "atomic_write_bytes", refuse_install_id)
-    result = _migrate(world)
-    assert result.install_id_blocked is True
-    assert "install_id" in result.failed
-
-
 def test_the_ledger_tally_tail_appends_old_lines_once(world):
     storage = world["storage"]
     old_ledger = world["legacy"]["LEDGER_FILE"]
@@ -192,14 +160,14 @@ def test_an_absent_rotated_ledger_is_not_a_failure(world):
     assert not (world["data"] / "ledger.jsonl.1").exists()
 
 
-def test_the_visibility_total_counts_the_rotated_ledger(world, plugin_module, monkeypatch):
+def test_the_rotated_ledger_is_carried_over_beside_the_live_one(world, monkeypatch):
     with open(world["legacy"]["LEDGER_ROTATED_FILE"], "wb") as fh:
         fh.write(b'{"shown": 4, "hidden": 1}\n')
     with open(world["legacy"]["LEDGER_FILE"], "wb") as fh:
         fh.write(b'{"shown": 2, "hidden": 0}\n')
     _migrate(world)
-    monkeypatch.setattr(world["cfg"], "LEDGER_FILE", str(world["data"] / "ledger.jsonl"))
-    assert plugin_module.USAGE.total_fn() == 7, "the total globs the rotated file too"
+    assert (world["data"] / "ledger.jsonl.1").read_bytes() == b'{"shown": 4, "hidden": 1}\n'
+    assert (world["data"] / "ledger.jsonl").read_bytes() == b'{"shown": 2, "hidden": 0}\n'
 
 
 def test_a_legacy_layout_migrates_nothing(world):
@@ -220,16 +188,3 @@ def test_check_context_warns_once_when_dispatcharr_names_another_directory(world
     assert len(log.warnings) == 1, "one WARNING per process and pair, not one per run"
     storage.check_context(layout, {"data_dir": str(world["data"])}, log)
     assert len(log.warnings) == 1, "equal paths are silent"
-
-
-def test_usage_reporting_is_pointed_at_the_plugin_data_dir_and_a_blocked_id_turns_it_off(plugin_source):
-    """Structural: the reporter takes the rebound constant, and install_id_blocked disables it."""
-    import ast
-    assert "data_dir=PluginConfig.USAGE_DATA_DIR" in plugin_source
-    tree = ast.parse(plugin_source)
-    guarded = [
-        node for node in tree.body
-        if isinstance(node, ast.If) and "install_id_blocked" in ast.unparse(node.test)
-        and any("USAGE.report" in ast.unparse(stmt) for stmt in node.body)
-    ]
-    assert guarded, "a blocked install id must replace USAGE.report at import"

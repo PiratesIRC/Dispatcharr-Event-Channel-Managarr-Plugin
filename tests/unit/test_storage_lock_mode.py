@@ -13,7 +13,7 @@ import pytest
 
 PACKAGE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir,
                            "Event-Channel-Managarr")
-SHIPPED = ("plugin.py", "storage.py", "plugin_storage.py", "usage_client.py", "ecm_parsing.py",
+SHIPPED = ("plugin.py", "storage.py", "plugin_storage.py", "ecm_parsing.py",
            "ecm_fields.py", "ecm_profiles.py")
 
 

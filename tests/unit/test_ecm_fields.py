@@ -117,11 +117,11 @@ def test_round_trip_through_the_table_keeps_what_the_parsers_read():
 def test_run_translates_pick_lists_only_after_get_fields_built_them(bare_plugin, names, monkeypatch):
     seen = {}
 
-    def fake_call(action, handler, settings, logger):
+    def fake_handler(settings, logger):
         seen.update(settings)
         return {"status": "success", "message": "ok"}
 
-    monkeypatch.setattr(bare_plugin, "_call_action", fake_call, raising=False)
+    monkeypatch.setattr(bare_plugin, "check_scheduler_status_action", fake_handler, raising=False)
     monkeypatch.setattr(bare_plugin, "saved_settings", {}, raising=False)
     live = {"channel_group_list": ["US: PPV"], "channel_groups": "Old"}
     bare_plugin.run("check_scheduler_status", {}, {"settings": dict(live)})
@@ -150,7 +150,7 @@ def test_every_setting_belongs_to_a_declared_section(bare_plugin):
     fields = bare_plugin.get_fields({})
     sections = [f["id"] for f in fields if f["type"] == "section"]
     assert sections == ["_section_scope", "_section_rules", "_section_duplicates", "_section_epg",
-                        "_section_scheduling", "_section_advanced", "_section_usage"]
+                        "_section_scheduling", "_section_advanced"]
     for f in fields:
         if f["type"] != "section":
             assert f.get("section") in sections, f["id"]
@@ -159,7 +159,7 @@ def test_every_setting_belongs_to_a_declared_section(bare_plugin):
 def test_rarely_used_sections_start_collapsed(bare_plugin):
     collapsed = {f["id"]: f["collapsed"] for f in bare_plugin.get_fields({}) if f["type"] == "section"}
     assert [s for s, c in collapsed.items() if c] == [
-        "_section_duplicates", "_section_scheduling", "_section_advanced", "_section_usage"]
+        "_section_duplicates", "_section_scheduling", "_section_advanced"]
 
 
 def test_section_explanations_are_kept_at_the_top_of_their_section(bare_plugin):
@@ -375,7 +375,7 @@ def test_placeholder_regex_notice_names_only_an_invalid_pattern():
 def test_run_returns_partial_only_after_its_own_success_checks(bare_plugin, monkeypatch):
     sent = []
     result = {"status": "success", "message": "Dry run: 3 channels", "results": {"notices": ["n"]}}
-    monkeypatch.setattr(bare_plugin, "_call_action", lambda *a: dict(result), raising=False)
+    monkeypatch.setattr(bare_plugin, "dry_run_action", lambda *a: dict(result), raising=False)
     monkeypatch.setattr(bare_plugin, "saved_settings", {}, raising=False)
     import ecm_plugin_under_test as module
     monkeypatch.setattr(module, "send_websocket_update", lambda *a: sent.append(a[2]["message"]))
