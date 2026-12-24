@@ -204,7 +204,7 @@ def test_get_fields_falls_back_to_the_flat_form_when_the_layout_fails(bare_plugi
 def test_manifest_declares_version_1_and_the_capabilities_the_plugin_uses():
     manifest = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
     assert manifest["manifest_version"] == 1
-    assert manifest["capabilities"] == ["outbound_network", "filesystem_write"]
+    assert manifest["capabilities"] == ["filesystem_write"]
     # The sectioned form is reached through get_fields, so older Dispatcharr keeps working.
     assert manifest["min_dispatcharr_version"] == "v0.20.0"
 

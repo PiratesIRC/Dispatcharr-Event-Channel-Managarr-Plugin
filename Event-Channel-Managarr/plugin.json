@@ -9,7 +9,6 @@
   "min_dispatcharr_version": "v0.20.0",
   "manifest_version": 1,
   "capabilities": [
-    "outbound_network",
     "filesystem_write"
   ],
   "fields": [
