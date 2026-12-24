@@ -663,7 +663,7 @@ class Plugin:
                 "label": "🔄 Auto-rescan after M3U refresh",
                 "type": "boolean",
                 "default": self.DEFAULT_AUTO_RESCAN_ON_M3U_REFRESH,
-                "help_text": "Runs the visibility scan again as soon as an M3U account finishes refreshing. Dispatcharr's Auto Channel Sync un-hides every channel in a synced group on each refresh, and this re-hides them straight afterwards. Leave it off if you do not use Auto Channel Sync.",
+                "help_text": "Runs the visibility scan again as soon as an M3U account finishes refreshing. On each refresh, Dispatcharr's Auto Channel Sync un-hides all the channels it has created, and this re-hides them straight afterwards. Leave it off if you do not use Auto Channel Sync.",
             },
             {
                 "id": "_section_advanced",
