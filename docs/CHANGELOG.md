@@ -7,6 +7,21 @@ they are the authoritative record; this page is an index.
 Versions are calendar-based: `Major.YY.DDDHHMM`, where `DDD` is the day of the year
 and `HHMM` the UTC time of the version bump. A higher version is always later.
 
+## 1.26.3581201 (2026-12-24)
+
+### Removed
+
+- **The plugin no longer sends usage counts.** Earlier versions sent the number of channel visibility changes and a random install id to a server run by the author, and the setting was on by default. The code that sent them and its setting are gone, the plugin sends no telemetry, and it no longer declares outbound network access to Dispatcharr. The server stopped accepting reports on 2026-12-23, and everything it had stored was deleted. A `usage` folder left in the plugin's data folder is not used any more, and you can delete it. This answers the Plugin Hub audit (Dispatcharr/Plugins#722).
+
+### Fixed
+
+- **An impossible time in a channel name no longer cuts the guide short.** A name with a time such as "20:00pm" made Dispatcharr fail while it built the guide: that channel had no guide entry, and the exported guide file ended before the remaining dummy guide channels. The plugin's time patterns now accept only hours 0 to 12 and minutes 0 to 59 beside am or pm.
+- **Existing guide sources get the corrected time pattern.** With Manage Dummy EPG on, the next applied run replaces the time pattern on the plugin's guide sources, including the ones you set in Per-Group EPG Sources. It does this only where the pattern is still an unedited older default. A pattern you changed is kept, so check it if it accepts hours above 12.
+
+### Changed
+
+- **The help for Auto-rescan after M3U refresh now says which channels come back.** On each refresh, Dispatcharr's Auto Channel Sync un-hides the channels it created itself, not every channel in the group. The user guide says the same.
+
 ## 1.26.3321948 (2026-11-28)
 
 ### Fixed
