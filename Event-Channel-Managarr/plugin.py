@@ -1827,6 +1827,7 @@ class Plugin:
             # ecm_parsing.wrong_day_hides.
             extracted_day = self._extract_day_of_week_from_channel_name(channel_name, logger)
             default_day = None
+            dated = None
             if extracted_day is None:
                 default_days, _problems = ecm_parsing.parse_group_default_days(
                     settings.get("group_default_event_day"))
@@ -1835,6 +1836,13 @@ class Plugin:
                     default_day = default_days.get(str(group).strip().casefold())
                 if default_day is None:
                     return False, None  # no day in the name and no group default
+                # The group default is only for names that carry no date. A date in the
+                # name says which day the event is on, so its weekday replaces the
+                # default: "12/25 1pm Packers at Bears" was hidden on Christmas Day
+                # because the group default said Sunday (2026-12-25).
+                dated = self._extract_date_from_channel_name(channel_name, logger, settings)
+                if dated is not None:
+                    default_day = dated.weekday()
 
             # Today's day of week in Dispatcharr's own timezone (0 = Monday, 6 = Sunday)
             tz_str = self._get_system_timezone(settings)
@@ -1849,7 +1857,9 @@ class Plugin:
             day_name = ecm_parsing.WEEKDAY_NAMES[day]
             today_day_name = ecm_parsing.WEEKDAY_NAMES[today_day]
             if hide:
-                origin = " (group default day)" if source == "group default" else ""
+                origin = ""
+                if source == "group default":
+                    origin = " (date in name)" if dated is not None else " (group default day)"
                 return True, f"[WrongDayOfWeek] Channel is for {day_name}{origin}, but today is {today_day_name}"
             if day != today_day:
                 logger.debug(

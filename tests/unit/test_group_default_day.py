@@ -160,3 +160,36 @@ def test_plain_rule_keeps_the_one_day_tolerance(rule):
 def test_a_negative_tolerance_never_hides_a_channel_on_its_own_day():
     # Without the clamp, distance 0 > -1 would hide every channel on its game day.
     assert ecm_parsing.wrong_day_hides(SUN, None, SUN, -1)[0] is False
+
+
+# --- A date written in the name beats the group's Default Event Day ---------------
+# 2026-12-25: three Christmas week games named "12/25 1pm Packers at Bears" were hidden
+# on the day they were played, because the group default said Sunday and the rule never
+# looked at the date in the name.
+
+FRIDAY = datetime(2026, 12, 25, 9, 0)
+
+
+def test_a_dated_game_shows_on_its_own_date_not_the_group_default(rule):
+    hide, reason = rule("NFL  | 02 - 12/25 1pm Packers at Bears", "US: NFL", FRIDAY, 0,
+                        "US: NFL = Sunday")
+    assert (hide, reason) == (False, None)
+
+
+def test_a_dated_game_is_still_hidden_the_day_before(rule):
+    hide, reason = rule("NFL  | 05 - 12/26 4:30pm Bengals at Colts", "US: NFL", FRIDAY, 0,
+                        "US: NFL = Sunday")
+    assert hide is True
+    assert "Saturday (date in name)" in reason
+
+
+def test_an_undated_game_keeps_the_group_default(rule):
+    hide, reason = rule("NFL  | 14 - 4:25pm 49ers at Chiefs", "US: NFL", FRIDAY, 0,
+                        "US: NFL = Sunday")
+    assert hide is True
+    assert "Sunday (group default day)" in reason
+
+
+def test_a_dated_name_without_a_group_default_is_untouched(rule):
+    assert rule("PPV 07 | DEMOOR VS. ARLOVSKI (12.28 8:00 PM ET)", "US: PPV", FRIDAY, 0,
+                "US: NFL = Sunday") == (False, None)
