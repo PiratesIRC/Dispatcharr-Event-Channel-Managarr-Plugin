@@ -7,6 +7,12 @@ they are the authoritative record; this page is an index.
 Versions are calendar-based: `Major.YY.DDDHHMM`, where `DDD` is the day of the year
 and `HHMM` the UTC time of the version bump. A higher version is always later.
 
+## 1.26.3611911 (2026-12-27)
+
+### Fixed
+
+- **Dates around New Year are read in the right year.** A name with a numeric date and no year was always read in the current year, so a game named "1/2 8pm" and listed in late December counted as months old and stayed hidden until 1 January. From 1 January, a leftover "12/31" counted as next December. A date without a year is now read in the year that puts it near today. A year written in the name is never changed.
+
 ## 1.26.3611600 (2026-12-27)
 
 ### Fixed
