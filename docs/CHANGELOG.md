@@ -7,6 +7,12 @@ they are the authoritative record; this page is an index.
 Versions are calendar-based: `Major.YY.DDDHHMM`, where `DDD` is the day of the year
 and `HHMM` the UTC time of the version bump. A higher version is always later.
 
+## 1.26.3611600 (2026-12-27)
+
+### Fixed
+
+- **A date in the channel name now wins over the group's Default Event Day.** With "US: NFL = Sunday" set, a game named "12/25 4:30pm Bills at Broncos" was hidden on its own day because that day was not a Sunday. The default day is now used only for a name that carries no date. The reason column in the CSV says when the day came from a date in the name.
+
 ## 1.26.3581201 (2026-12-24)
 
 ### Removed
