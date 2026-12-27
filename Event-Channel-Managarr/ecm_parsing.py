@@ -80,6 +80,35 @@ def resolve_numeric_date_pair(first, second, current_year, date_format):
             return None
 
 
+# A date without a year moves to the neighbouring year only when it is further than
+# this many days from today, which puts the moved date within about three months.
+YEARLESS_DATE_MAX_DAYS = 270
+
+
+def nearest_year(extracted, today, max_days_past=YEARLESS_DATE_MAX_DAYS):
+    """Return a date read without a year, moved to the year that puts it near `today`.
+
+    A name such as "1/2 8pm Bills at Jets" is listed in late December, and "12/31" can
+    still be listed on 1 January. Reading both in the current year put the first one
+    months in the past, so [PastDate] hid it, and the second one months in the future.
+
+    Only a date far from today moves. A leftover "1/15" in August stays in the past, and
+    "12/25" listed in May stays in the future. A leap day that the other year does not
+    have is returned unchanged.
+    """
+    days_past = (today - extracted).days
+    if days_past > max_days_past:
+        year = extracted.year + 1
+    elif -days_past > YEARLESS_DATE_MAX_DAYS:
+        year = extracted.year - 1
+    else:
+        return extracted
+    try:
+        return extracted.replace(year=year)
+    except ValueError:
+        return extracted
+
+
 def name_has_stop_timestamp(channel_name):
     """True if the channel name carries an explicit `stop:YYYY-MM-DD HH:MM:SS`
     event-end timestamp. [PastDate] uses this to compare the real end time
@@ -189,8 +218,7 @@ def extract_date_from_channel_name(channel_name, date_format="Auto", prefer="sta
             hour = apply_meridiem(int(hh), ap) if hh else 0
             minute = int(mm) if mm else 0
             extracted_date = datetime(temp_date.year, temp_date.month, temp_date.day, hour, minute)
-            if (today - extracted_date).days > 180:
-                extracted_date = datetime(current_year + 1, temp_date.month, temp_date.day, hour, minute)
+            extracted_date = nearest_year(extracted_date, today, max_days_past=180)
             log.debug(f"Extracted datetime {extracted_date} from pattern DDth MONTH[ HH:MM[:SS] AM/PM] in '{channel_name}'")
             return extracted_date
         except (ValueError, dateutil_parser.ParserError):
@@ -212,8 +240,7 @@ def extract_date_from_channel_name(channel_name, date_format="Auto", prefer="sta
             hour = apply_meridiem(int(hh), ap) if hh else 0
             minute = int(mm) if mm else 0
             extracted_date = datetime(temp_date.year, temp_date.month, temp_date.day, hour, minute)
-            if (today - extracted_date).days > 180:
-                extracted_date = datetime(current_year + 1, temp_date.month, temp_date.day, hour, minute)
+            extracted_date = nearest_year(extracted_date, today, max_days_past=180)
             log.debug(f"Extracted date {extracted_date} from pattern MONTH DD[ HH:MM[:SS] AM/PM] in '{channel_name}'")
             return extracted_date
         except (ValueError, dateutil_parser.ParserError):
@@ -228,6 +255,7 @@ def extract_date_from_channel_name(channel_name, date_format="Auto", prefer="sta
         extracted_date = resolve_numeric_date_pair(first, second, current_year, date_format)
         if extracted_date is not None:
             extracted_date = _attach_clock_time(extracted_date, pattern3.group(3), pattern3.group(4), pattern3.group(5))
+            extracted_date = nearest_year(extracted_date, today)
             log.debug(f"Extracted date {extracted_date} from pattern M.D[ HH:MM AM/PM] ({date_format}) in '{channel_name}'")
             return extracted_date
 
@@ -249,6 +277,7 @@ def extract_date_from_channel_name(channel_name, date_format="Auto", prefer="sta
         extracted_date = resolve_numeric_date_pair(first, second, current_year, date_format)
         if extracted_date is not None:
             extracted_date = _attach_clock_time(extracted_date, pattern4.group(3), pattern4.group(4), pattern4.group(5))
+            extracted_date = nearest_year(extracted_date, today)
             log.debug(f"Extracted date {extracted_date} from pattern M/D[ HH:MM AM/PM] ({date_format}) in '{channel_name}'")
             return extracted_date
 
